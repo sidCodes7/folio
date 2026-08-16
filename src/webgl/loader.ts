@@ -1,71 +1,74 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Font, FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
-import { mergeBufferGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-type Assists = {
-  screenMesh: THREE.Mesh;
-  computerMesh: THREE.Mesh;
-  crtMesh: THREE.Mesh;
-  keyboardMesh: THREE.Mesh;
-  shadowPlaneMesh: THREE.Mesh;
-  bakeTexture: THREE.Texture;
-  bakeFloorTexture: THREE.Texture;
-  publicPixelFont: Font;
-  chillFont: Font;
-  environmentMapTexture: THREE.CubeTexture;
+// Section 6a (PLAN.md): retint each of the model's per-part PBR materials to
+// match the original's warm cream/orange bake palette (Option B). Colors were
+// sampled from the reference bake-quality-5.jpg texture atlas and the
+// bg 0xf6d4b1 / ambient 0.55 constants in Section 9.
+const RETINT_COLORS: Record<string, number> = {
+  appleII_body_mat: 0xf2e9da,
+  appleII_details_mat: 0xdd8f4a,
+  plugs_mat: 0x2a2a2a,
+  appleII_keyboard_mat: 0xf2e9da,
+  diskII_mat: 0xefe6d6,
+  monitor_base_mat: 0xf2e9da,
+  Monitor_details_mat: 0xdd8f4a,
+  // Placeholder "glass off" color - replaced with the CRT render-texture
+  // material in Phase 5 once Screen(assists, renderer) is wired in.
+  monitor_screen_mat: 0x141414,
+  cable_mat: 0x2a2a2a,
 };
 
-function loadAssists(callback: (assists: Assists) => any) {
-  const assists: any = {};
+const SCREEN_MESH_NAME = "Object_42";
 
-  const loadingDOM = document.querySelector("#loading");
-  const loadingItemsDOM = document.querySelector("#loading-items");
-  const loadingBarDOM = document.querySelector("#loading-bar-progress");
+type Assists = {
+  model: THREE.Group;
+  screenMesh: THREE.Mesh;
+  environmentMapTexture: THREE.CubeTexture;
+  publicPixelFont: Font;
+  chillFont: Font;
+};
+
+function retintModel(model: THREE.Object3D) {
+  const tintedMaterialUUIDs = new Set<string>();
+
+  model.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    if (tintedMaterialUUIDs.has(material.uuid)) return;
+    tintedMaterialUUIDs.add(material.uuid);
+
+    const color = RETINT_COLORS[material.name];
+    if (color === undefined) {
+      console.warn(`[loader] No retint color for material "${material.name}"`);
+      return;
+    }
+
+    material.color.setHex(color);
+    // Flatten the PBR response closer to the original's unlit bake look,
+    // per Section 6a #4 Option B ("adjust ... to flatten the shading").
+    material.metalness = Math.min(material.metalness, 0.25);
+    material.roughness = Math.max(material.roughness, 0.6);
+  });
+}
+
+function loadAssists(
+  onProgress: (itemsLoaded: number, itemsTotal: number, url: string) => void,
+  onComplete: (assists: Assists) => void
+) {
+  const assists: Partial<Assists> = {};
 
   const manager = new THREE.LoadingManager();
 
-  manager.onStart = function (url, itemsLoaded, itemsTotal) {
-    console.log(
-      "Started loading file: " +
-        url +
-        ".\nLoaded " +
-        itemsLoaded +
-        " of " +
-        itemsTotal +
-        " files."
-    );
+  manager.onProgress = (url, itemsLoaded, itemsTotal) => {
+    onProgress(itemsLoaded, itemsTotal, url);
   };
 
-  manager.onLoad = function () {
-    if (!loadingItemsDOM) return;
-    loadingItemsDOM.textContent = `Nearly There...`;
-
-    console.log("Loading complete!");
-    window.setTimeout(() => {
-      (loadingDOM as any).style.opacity = "0";
-      callback(assists as Assists);
-    }, 200);
-    window.setTimeout(() => {
-      (loadingDOM as any).style.display = "none";
-    }, 500);
-  };
-
-  manager.onProgress = function (url, itemsLoaded, itemsTotal) {
-    if (!loadingItemsDOM || !loadingBarDOM) return;
-    (loadingBarDOM as HTMLElement).style.transform = `scaleX(${
-      itemsLoaded / itemsTotal
-    })`;
-    loadingItemsDOM.textContent = `${itemsLoaded} of ${itemsTotal} File Loaded: ${url}`;
-    console.log(
-      "Loading file: " +
-        url +
-        ".\nLoaded " +
-        itemsLoaded +
-        " of " +
-        itemsTotal +
-        " files."
-    );
+  manager.onLoad = () => {
+    onComplete(assists as Assists);
   };
 
   // Fonts
@@ -77,24 +80,9 @@ function loadAssists(callback: (assists: Assists) => any) {
     assists.chillFont = font;
   });
 
-  // Texture
-
-  // Texture
-  const textureLoader = new THREE.TextureLoader(manager);
-  textureLoader.load("/textures/bake-quality-5.jpg", (tex) => {
-    tex.flipY = false;
-    tex.encoding = THREE.sRGBEncoding;
-    assists.bakeTexture = tex;
-  });
-
-  textureLoader.load("/textures/bake_floor-quality-3.jpg", (tex) => {
-    tex.flipY = false;
-    tex.encoding = THREE.sRGBEncoding;
-    assists.bakeFloorTexture = tex;
-  });
-
+  // Environment map - used only by the CRT screen material (Phase 5), not
+  // the computer body, matching the original's usage in screen/renderEngine.ts.
   const cubeTextureLoader = new THREE.CubeTextureLoader(manager);
-
   cubeTextureLoader.load(
     [
       `/textures/environmentMap/px.jpg`,
@@ -111,19 +99,18 @@ function loadAssists(callback: (assists: Assists) => any) {
 
   // Mesh
   const gltfLoader = new GLTFLoader(manager);
-  gltfLoader.load("/models/Commodore710_33.5.glb", (gltf) => {
-    assists.screenMesh = gltf.scene.children.find((m) => m.name === "Screen");
-    assists.computerMesh = gltf.scene.children.find(
-      (m) => m.name === "Computer"
-    );
-    assists.crtMesh = gltf.scene.children.find((m) => m.name === "CRT");
-    assists.keyboardMesh = gltf.scene.children.find(
-      (m) => m.name === "Keyboard"
-    );
-    assists.shadowPlaneMesh = gltf.scene.children.find(
-      (m) => m.name === "ShadowPlane"
-    );
- 
+  gltfLoader.load("/models/apple_ii_computer.glb", (gltf) => {
+    retintModel(gltf.scene);
+
+    const screenMesh = gltf.scene.getObjectByName(SCREEN_MESH_NAME) as
+      | THREE.Mesh
+      | undefined;
+    if (!screenMesh) {
+      console.error(`[loader] ${SCREEN_MESH_NAME} not found in gltf.scene`);
+    }
+
+    assists.model = gltf.scene;
+    assists.screenMesh = screenMesh as THREE.Mesh;
   });
 }
 

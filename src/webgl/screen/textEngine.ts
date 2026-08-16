@@ -43,7 +43,14 @@ const h3Font: FontInfo = (function () {
   return { font: undefined, size, height, width, leading, tracking };
 })();
 
-declare const screenWidth: number;
+// Upstream bug fix (not present in the original as a real value): the
+// reference repo only has `declare const screenWidth: number;` here, an
+// ambient TS declaration with no runtime value, which throws
+// ReferenceError the moment placeText()/etc. read it. Value derived from
+// renderEngine.ts's own unchanged RTT orthographic camera frustum width
+// (1.496 - -0.1 = 1.596), whose aspect ratio matches the render target's
+// resolution*1.33:resolution ratio exactly.
+const screenWidth = 1.596;
 
 const paragraphFont: FontInfo = (function () {
   const size = 0.0275;

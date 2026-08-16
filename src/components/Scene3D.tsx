@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadAssists, type Assists } from '../webgl/loader'
+import Screen from '../webgl/screen'
+import DeltaTime from '../DeltaTime'
 
 // Section 9 (PLAN.md) "do not change": background color and ambient light
 // intensity must stay exactly these values.
@@ -25,12 +27,16 @@ type SceneContentsProps = {
 function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
   const { scene, gl } = useThree()
   const computerGroupRef = useRef<THREE.Group | null>(null)
+  const screenRef = useRef<ReturnType<typeof Screen> | null>(null)
 
   useEffect(() => {
-    // terminal/index.ts (Phase 5) selects the canvas via
+    // terminal/index.ts selects the canvas via
     // `document.querySelector("canvas.webgl")` - tag it here since r3f's
     // `className` prop on <Canvas> only reaches the wrapping div.
     gl.domElement.classList.add('webgl')
+    // Matches the original's manual renderer setup (webgl/index.ts).
+    gl.outputEncoding = THREE.sRGBEncoding
+    gl.setPixelRatio(2)
   }, [gl])
 
   useEffect(() => {
@@ -46,14 +52,36 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       },
       (assists) => {
         computerGroup.add(assists.model)
+
+        // Screen() internally calls Terminal(screenTextEngine) - see
+        // webgl/screen/index.ts. This also requires a #textarea input to
+        // exist in the DOM (rendered by App.tsx) for keyboard capture.
+        const screen = Screen(assists, gl)
+        assists.screenMesh.material = screen.screenRenderEngine.material
+        screenRef.current = screen
+
         onLoaded?.(assists)
       }
     )
 
     return () => {
       scene.remove(computerGroup)
+      screenRef.current = null
     }
-  }, [scene, onProgress, onLoaded])
+  }, [scene, gl, onProgress, onLoaded])
+
+  useFrame((state) => {
+    const deltaTime = DeltaTime()
+    const elapsedTime = state.clock.getElapsedTime()
+
+    if (screenRef.current) {
+      screenRef.current.tick(deltaTime, elapsedTime)
+      // Screen's RTT pipeline leaves the renderer pointed at an offscreen
+      // render target - reset before r3f's own render(scene, camera) runs,
+      // matching the original's explicit renderer.setRenderTarget(null).
+      gl.setRenderTarget(null)
+    }
+  })
 
   return (
     <>
@@ -70,7 +98,7 @@ export default function Scene3D({ onProgress, onLoaded }: Scene3DProps) {
     <div style={{ width: '100vw', height: '100vh' }}>
       {/* r3f's `className` prop lands on the wrapping div, not the <canvas>
           itself - terminal/index.ts's `document.querySelector("canvas.webgl")`
-          (Phase 5) needs the class on the actual element, so that's tagged via
+          needs the class on the actual element, so that's tagged via
           gl.domElement inside SceneContents instead, not through this prop. */}
       <Canvas
         camera={{ position: [1.4, 1.1, 1.7], fov: 50, near: 0.1, far: 100 }}

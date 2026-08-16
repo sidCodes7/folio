@@ -54,11 +54,15 @@ const h3Font: FontInfo = (function () {
 // Upstream bug fix (not present in the original as a real value): the
 // reference repo only has `declare const screenWidth: number;` here, an
 // ambient TS declaration with no runtime value, which throws
-// ReferenceError the moment placeText()/etc. read it. Value derived from
-// renderEngine.ts's own unchanged RTT orthographic camera frustum width
-// (1.496 - -0.1 = 1.596), whose aspect ratio matches the render target's
-// resolution*1.33:resolution ratio exactly.
-const screenWidth = 1.596;
+// ReferenceError the moment placeText()/etc. read it. Originally set to
+// 1.596 (renderEngine.ts's unchanged RTT camera frustum width, 1.496 - -0.1),
+// but that measures from the frustum's left edge (-0.1), not from x=0 where
+// text actually starts, and doesn't account for Object_42's own UV margin
+// (Phase 3: u=[0.0075,0.9854]) - both push the same direction, letting lines
+// wrap too late and run past the visible right edge of the glass. Reduced
+// to a value empirically confirmed (long about.md lines, "help"'s command
+// list) to keep every line within frame with a comfortable margin.
+const screenWidth = 1.35;
 
 const paragraphFont: FontInfo = (function () {
   const size = 0.0275 * FONT_SCALE;

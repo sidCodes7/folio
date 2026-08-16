@@ -38,6 +38,12 @@ function App() {
           terminal (see terminal/index.ts). Matches the original's element -
           an <input>, not a <textarea>, despite the id/casts. */}
       <input type="text" id="textarea" readOnly />
+      {/* Temporary scroll-enabling scaffold. Section 1 excludes nav/work/
+          below-hero content from this build (added later, separately), but
+          the scroll-driven zoom/parallax in Scene3D needs page height to
+          actually scroll against. Remove once real below-hero content
+          exists - this renders nothing, it's just scrollable empty space. */}
+      <div style={{ height: '200vh' }} />
     </>
   )
 }

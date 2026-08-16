@@ -2,13 +2,18 @@
   box-sizing: border-box;
 }
 
+/* No `height: 100%` here, deliberately - matches the original's main.css.
+   Fixing html/body to exactly one viewport tall makes body's own default
+   overflow:auto turn IT into the scroll container instead of the window,
+   so anything relying on window.scrollY (the scroll-driven zoom in
+   Scene3D) silently stops working. Scene3D's own canvas wrapper sizes
+   itself with 100vw/100vh directly, so it doesn't need this. */
 html,
 body,
 #root {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
 }
 
 html,

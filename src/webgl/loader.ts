@@ -21,10 +21,15 @@ const RETINT_COLORS: Record<string, number> = {
 };
 
 const SCREEN_MESH_NAME = "Object_42";
+// Section 6a's "Monitor group" container node (verified in Phase 3's scene
+// graph dump) - used in Phase 7 for the substitute "screen wakes up" tilt
+// tween in place of the missing crtMesh.morphTargetInfluences.
+const MONITOR_GROUP_NAME = "monitor_base_19";
 
 type Assists = {
   model: THREE.Group;
   screenMesh: THREE.Mesh;
+  monitorGroup: THREE.Object3D;
   environmentMapTexture: THREE.CubeTexture;
   publicPixelFont: Font;
   chillFont: Font;
@@ -109,8 +114,14 @@ function loadAssists(
       console.error(`[loader] ${SCREEN_MESH_NAME} not found in gltf.scene`);
     }
 
+    const monitorGroup = gltf.scene.getObjectByName(MONITOR_GROUP_NAME);
+    if (!monitorGroup) {
+      console.error(`[loader] ${MONITOR_GROUP_NAME} not found in gltf.scene`);
+    }
+
     assists.model = gltf.scene;
     assists.screenMesh = screenMesh as THREE.Mesh;
+    assists.monitorGroup = monitorGroup as THREE.Object3D;
   });
 }
 

@@ -37,7 +37,13 @@ export default function Terminal(screenTextEngine: {
         updateMaxScroll: true,
         moveView: false,
       });
-      screenTextEngine.scroll(12, "lines", {
+      // Adaptation for the new screen mesh (not present in the original):
+      // reduced from 12 to 10. Object_42's UV mapping only exposes the
+      // middle ~75% of the render texture's height as visible glass (Phase 3
+      // measured v=[0.125,0.875]), so this reveal has less usable headroom
+      // than the original mesh had. 12 landed new markdown responses (e.g.
+      // "help") just past that safe top boundary, clipping their heading.
+      screenTextEngine.scroll(10, "lines", {
         updateMaxScroll: false,
         moveView: true,
       });

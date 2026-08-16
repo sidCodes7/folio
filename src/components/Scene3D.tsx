@@ -29,16 +29,37 @@ function valMap(x: number, from: [number, number], to: [number, number]) {
 // transfer. Section 8 Phase 8 ("Polish pass") re-tunes these against the
 // reference video/screenshots - this is a reasonable static starting point,
 // not final framing.
-const COMPUTER_GROUP_POSITION: [number, number, number] = [0, 0, 0]
+// User feedback: at the pulled-back end, background was visible around the
+// model with a noticeably bigger gap on the left than the right. The far
+// view's camera looks at a fixed world point (FAR_LOOKAT_TARGET, below),
+// not at wherever the model happens to sit - so shifting the model's own
+// world position (not the camera) moves it left within that fixed frame,
+// while the close-up view is unaffected since it's computed fresh from the
+// screen's actual position every load, regardless of this offset.
+const COMPUTER_GROUP_POSITION: [number, number, number] = [-0.06, 0, 0]
 const COMPUTER_GROUP_ROTATION_Y = Math.PI * 0.15
 const CAMERA_BASE_POSITION: [number, number, number] = [1.4, 1.1, 1.7]
+
+// User feedback: the model should stop shrinking (and start fading) earlier
+// in the scroll, and be bigger at that point than it currently ends up.
+// FAR_ZOOM_SCALE < 1 pulls the far/pulled-back camera position closer to
+// the model (bigger at the endpoint); ZOOM_SCROLL_RANGE compresses the
+// scroll distance the whole pull-back animation runs over so it completes
+// sooner instead of continuing all the way to scroll=1.
+const FAR_ZOOM_SCALE = 0.75
+const ZOOM_SCROLL_RANGE: [number, number] = [0, 0.6]
+// Shifted earlier to match, keeping the same ~0.15 gap after the zoom
+// settles and the same 0.5-wide fade duration as the original 1.25->1.75.
+const FADE_SCROLL_RANGE: [number, number] = [0.75, 1.25]
 
 // The pulled-back "whole computer" framing (Phase 4's baseline) is the
 // scroll=1 end state, not the start. Per the reference video/user
 // confirmation: right after boot the camera is cropped tight on just the
 // CRT screen (no computer body visible), and scrolling pulls back to
 // reveal the whole computer - the reverse of what Phase 7 originally had.
-const FAR_CAMERA_POSITION = new THREE.Vector3(...CAMERA_BASE_POSITION)
+const FAR_CAMERA_POSITION = new THREE.Vector3(...CAMERA_BASE_POSITION).multiplyScalar(
+  FAR_ZOOM_SCALE
+)
 const FAR_LOOKAT_TARGET = new THREE.Vector3(0, 0, 0)
 const CAMERA_DIRECTION = FAR_CAMERA_POSITION.clone().normalize()
 // Extra padding around the screen's bounding box in the scroll=0 close-up
@@ -253,18 +274,18 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
 
     const scroll = scrollRef.current
     const portraitOffset = portraitOffsetRef.current
-    const zoomFac = valMap(scroll, [0, 1], [0, 1])
+    const zoomFac = valMap(scroll, ZOOM_SCROLL_RANGE, [0, 1])
     const parallax = computerParallaxRef.current
 
     const computerGroup = computerGroupRef.current
     if (computerGroup) {
       computerGroup.position.x = COMPUTER_GROUP_POSITION[0] + COMPUTER_HORIZONTAL_DELTA * zoomFac
       computerGroup.position.y =
-        COMPUTER_GROUP_POSITION[1] + valMap(scroll, [0, 1], [0, COMPUTER_HEIGHT_DELTA])
+        COMPUTER_GROUP_POSITION[1] + valMap(scroll, ZOOM_SCROLL_RANGE, [0, COMPUTER_HEIGHT_DELTA])
       computerGroup.rotation.y = COMPUTER_GROUP_ROTATION_Y + COMPUTER_ANGLE_DELTA * zoomFac
 
       if (portraitOffset > 0.5) {
-        computerGroup.rotation.z = valMap(scroll, [0, 1], [-Math.PI / 2, 0])
+        computerGroup.rotation.z = valMap(scroll, ZOOM_SCROLL_RANGE, [-Math.PI / 2, 0])
       } else {
         computerGroup.rotation.z = 0
       }
@@ -291,13 +312,13 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       position.addScaledVector(CAMERA_DIRECTION, portraitOffset * 0.3)
 
       camera.position.copy(position)
-      camera.position.x += parallax.x * valMap(scroll, [0, 1], PARALLAX_X_RANGE) * 0.1
-      camera.position.y += parallax.y * valMap(scroll, [0, 1], PARALLAX_Y_RANGE) * 0.1
+      camera.position.x += parallax.x * valMap(scroll, ZOOM_SCROLL_RANGE, PARALLAX_X_RANGE) * 0.1
+      camera.position.y += parallax.y * valMap(scroll, ZOOM_SCROLL_RANGE, PARALLAX_Y_RANGE) * 0.1
 
       camera.lookAt(target)
     }
 
-    gl.domElement.style.opacity = `${valMap(scroll, [1.25, 1.75], [1, 0])}`
+    gl.domElement.style.opacity = `${valMap(scroll, FADE_SCROLL_RANGE, [1, 0])}`
 
     // Substitute for the original's crtMesh.morphTargetInfluences[0] tilt
     // (no morph target exists on this model - Section 6a #2 / Section 10).

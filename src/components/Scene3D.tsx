@@ -33,6 +33,18 @@ const COMPUTER_GROUP_POSITION: [number, number, number] = [0, 0, 0]
 const COMPUTER_GROUP_ROTATION_Y = Math.PI * 0.15
 const CAMERA_BASE_POSITION: [number, number, number] = [1.4, 1.1, 1.7]
 
+// The pulled-back "whole computer" framing (Phase 4's baseline) is the
+// scroll=1 end state, not the start. Per the reference video/user
+// confirmation: right after boot the camera is cropped tight on just the
+// CRT screen (no computer body visible), and scrolling pulls back to
+// reveal the whole computer - the reverse of what Phase 7 originally had.
+const FAR_CAMERA_POSITION = new THREE.Vector3(...CAMERA_BASE_POSITION)
+const FAR_LOOKAT_TARGET = new THREE.Vector3(0, 0, 0)
+const CAMERA_DIRECTION = FAR_CAMERA_POSITION.clone().normalize()
+// Extra padding around the screen's bounding box in the scroll=0 close-up
+// framing so its edges don't touch the viewport edge exactly.
+const CLOSEUP_FIT_MARGIN = 1.05
+
 // Scroll-driven animation. Section 9 protects the *shape* of the original's
 // valMap ranges (linear 0->1 easing, the 1.25->1.75 fade window, the 0->0.1
 // early-scroll trigger for the tilt beat) - those input domains are kept
@@ -46,7 +58,6 @@ const CAMERA_BASE_POSITION: [number, number, number] = [1.4, 1.1, 1.7]
 const COMPUTER_HORIZONTAL_DELTA = 0.15
 const COMPUTER_HEIGHT_DELTA = 0.15
 const COMPUTER_ANGLE_DELTA = Math.PI * 0.2 // angles don't need rescaling for model size
-const CAMERA_ZOOM_OUT_FACTOR = 1.6 // camera distance from origin multiplies by this over scroll 0->1
 const PARALLAX_X_RANGE: [number, number] = [0.2, 5]
 const PARALLAX_Y_RANGE: [number, number] = [0.2, 1.5]
 const MONITOR_TILT_ANGLE = Math.PI * 0.08
@@ -61,6 +72,15 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
   const computerGroupRef = useRef<THREE.Group | null>(null)
   const monitorGroupRef = useRef<THREE.Object3D | null>(null)
   const screenRef = useRef<ReturnType<typeof Screen> | null>(null)
+
+  // Computed once when the model loads (Object_42's actual world-space
+  // bounding box), then interpolated toward FAR_CAMERA_POSITION/
+  // FAR_LOOKAT_TARGET as scroll goes 0->1.
+  const closeupCameraPositionRef = useRef<THREE.Vector3 | null>(null)
+  const closeupLookAtRef = useRef<THREE.Vector3 | null>(null)
+  // Reused scratch vectors so the per-frame camera lerp doesn't allocate.
+  const scratchPositionRef = useRef(new THREE.Vector3())
+  const scratchTargetRef = useRef(new THREE.Vector3())
 
   // Scroll/pointer state - refs, not React state, since these update every
   // frame/event and shouldn't trigger re-renders (matches the original's
@@ -104,6 +124,45 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
         const screen = Screen(assists, gl)
         assists.screenMesh.material = screen.screenRenderEngine.material
         screenRef.current = screen
+
+        // Compute the scroll=0 close-up framing from the screen's actual
+        // world-space bounding box and face normal (computerGroup's
+        // resting-pose transform is already applied at this point). The
+        // normal is derived from the geometry's own vertex normals rather
+        // than reused from FAR_CAMERA_POSITION's oblique 3/4 angle, which
+        // produced a skewed/keystoned close-up (camera not perpendicular
+        // to the screen face).
+        computerGroup.updateMatrixWorld(true)
+
+        const screenGeometry = assists.screenMesh.geometry
+        const normalAttr = screenGeometry.getAttribute('normal')
+        const localNormal = new THREE.Vector3()
+        for (let i = 0; i < normalAttr.count; i++) {
+          localNormal.x += normalAttr.getX(i)
+          localNormal.y += normalAttr.getY(i)
+          localNormal.z += normalAttr.getZ(i)
+        }
+        localNormal.normalize()
+        const screenNormal = localNormal
+          .transformDirection(assists.screenMesh.matrixWorld)
+          .normalize()
+
+        const screenBox = new THREE.Box3().setFromObject(assists.screenMesh)
+        const screenCenter = screenBox.getCenter(new THREE.Vector3())
+        const screenSize = screenBox.getSize(new THREE.Vector3())
+
+        const perspectiveCamera = camera as THREE.PerspectiveCamera
+        const vFov = THREE.MathUtils.degToRad(perspectiveCamera.fov)
+        const distanceForHeight = screenSize.y / 2 / Math.tan(vFov / 2)
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * perspectiveCamera.aspect)
+        const distanceForWidth = screenSize.x / 2 / Math.tan(hFov / 2)
+        const fitDistance =
+          Math.max(distanceForHeight, distanceForWidth) * CLOSEUP_FIT_MARGIN
+
+        closeupCameraPositionRef.current = screenCenter
+          .clone()
+          .addScaledVector(screenNormal, fitDistance)
+        closeupLookAtRef.current = screenCenter
 
         onLoaded?.(assists)
       }
@@ -200,25 +259,32 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       }
     }
 
-    // Camera zoom: move outward along the Phase 4 baseline direction as you
-    // scroll (an unflipped-camera equivalent of the original's z -2.5->-10
-    // "zoom out" range), plus the same portrait-mode distance offset.
-    const baseDistance = Math.hypot(...CAMERA_BASE_POSITION)
-    const targetDistance =
-      valMap(scroll, [0, 1], [baseDistance, baseDistance * CAMERA_ZOOM_OUT_FACTOR]) +
-      portraitOffset * 0.3
-    const dirX = CAMERA_BASE_POSITION[0] / baseDistance
-    const dirY = CAMERA_BASE_POSITION[1] / baseDistance
-    const dirZ = CAMERA_BASE_POSITION[2] / baseDistance
+    // Camera: interpolate from the scroll=0 close-up (cropped tight on the
+    // screen, computed once on load from its real world bounding box) to
+    // the scroll=1 pulled-back whole-computer framing, plus the same
+    // portrait-mode distance offset the original applied to its z range.
+    const closeupPosition = closeupCameraPositionRef.current
+    const closeupTarget = closeupLookAtRef.current
+    if (closeupPosition && closeupTarget) {
+      const position = scratchPositionRef.current.lerpVectors(
+        closeupPosition,
+        FAR_CAMERA_POSITION,
+        zoomFac
+      )
+      const target = scratchTargetRef.current.lerpVectors(
+        closeupTarget,
+        FAR_LOOKAT_TARGET,
+        zoomFac
+      )
 
-    camera.position.x = dirX * targetDistance
-    camera.position.y = dirY * targetDistance
-    camera.position.z = dirZ * targetDistance
+      position.addScaledVector(CAMERA_DIRECTION, portraitOffset * 0.3)
 
-    camera.position.x += parallax.x * valMap(scroll, [0, 1], PARALLAX_X_RANGE) * 0.1
-    camera.position.y += parallax.y * valMap(scroll, [0, 1], PARALLAX_Y_RANGE) * 0.1
+      camera.position.copy(position)
+      camera.position.x += parallax.x * valMap(scroll, [0, 1], PARALLAX_X_RANGE) * 0.1
+      camera.position.y += parallax.y * valMap(scroll, [0, 1], PARALLAX_Y_RANGE) * 0.1
 
-    camera.lookAt(0, 0, 0)
+      camera.lookAt(target)
+    }
 
     gl.domElement.style.opacity = `${valMap(scroll, [1.25, 1.75], [1, 0])}`
 

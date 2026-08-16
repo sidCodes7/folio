@@ -11,6 +11,23 @@ body,
   height: 100%;
 }
 
+html,
+body {
+  overflow-x: hidden;
+  background-color: #f6d4b1;
+}
+
+.webgl {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  outline: none;
+  z-index: 1;
+}
+
 #textarea {
   position: fixed;
   top: 0;

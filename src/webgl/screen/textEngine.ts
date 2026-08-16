@@ -16,8 +16,16 @@ type FontInfo = {
   tracking: number;
 };
 
+// Adaptation for the new screen mesh (not present in the original): applied
+// uniformly to every font's base size below so relative type hierarchy
+// (h1/h2/h3/paragraph/break) stays exactly proportional. Buys back enough
+// vertical room that the boot content fits within Object_42's UV-safe
+// content zone (Phase 3: v=[0.125,0.875]) without needing a scroll nudge to
+// juggle top/bottom clipping against each other.
+const FONT_SCALE = 0.85;
+
 const h1Font: FontInfo = (function () {
-  let size = 0.05;
+  let size = 0.05 * FONT_SCALE;
   let height = size;
   let width = size;
   let leading = height * 2;
@@ -26,7 +34,7 @@ const h1Font: FontInfo = (function () {
 })();
 
 const h2Font: FontInfo = (function () {
-  const size = 0.04;
+  const size = 0.04 * FONT_SCALE;
   const height = size;
   const width = size * 0.8;
   const leading = height * 2;
@@ -35,7 +43,7 @@ const h2Font: FontInfo = (function () {
 })();
 
 const h3Font: FontInfo = (function () {
-  const size = 0.03;
+  const size = 0.03 * FONT_SCALE;
   const height = size;
   const width = size * 0.8;
   const leading = height * 2.5;
@@ -53,7 +61,7 @@ const h3Font: FontInfo = (function () {
 const screenWidth = 1.596;
 
 const paragraphFont: FontInfo = (function () {
-  const size = 0.0275;
+  const size = 0.0275 * FONT_SCALE;
   const height = size;
   const width = size * 0.8;
   const leading = height * 2.5;
@@ -62,7 +70,7 @@ const paragraphFont: FontInfo = (function () {
 })();
 
 const breakFont: FontInfo = (function () {
-  const size = 0.025;
+  const size = 0.025 * FONT_SCALE;
   const height = size;
   const width = size * 0.8;
   const leading = height * 1.6;

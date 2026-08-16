@@ -60,7 +60,11 @@ const COMPUTER_HEIGHT_DELTA = 0.15
 const COMPUTER_ANGLE_DELTA = Math.PI * 0.2 // angles don't need rescaling for model size
 const PARALLAX_X_RANGE: [number, number] = [0.2, 5]
 const PARALLAX_Y_RANGE: [number, number] = [0.2, 1.5]
-const MONITOR_TILT_ANGLE = Math.PI * 0.08
+// User feedback: the screen should be upright from the very first frame,
+// not tilted down at boot and straightening out after a bit of scroll.
+// 0 disables the substitute tilt beat entirely (monitor stays upright
+// throughout) rather than starting tilted and settling to upright.
+const MONITOR_TILT_ANGLE = 0
 
 type SceneContentsProps = {
   onProgress?: (itemsLoaded: number, itemsTotal: number, url: string) => void
@@ -150,6 +154,13 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
         const screenBox = new THREE.Box3().setFromObject(assists.screenMesh)
         const screenCenter = screenBox.getCenter(new THREE.Vector3())
         const screenSize = screenBox.getSize(new THREE.Vector3())
+        // Object_42's own UV mapping only uses the middle ~75% of its
+        // bounding box vertically for actual glass/content (Phase 3:
+        // v=[0.125,0.875]) - but the boot content, even after the 0.1 scroll
+        // nudge above, already nearly fills that safe zone. Cropping the
+        // camera tighter than the full mesh bounds pushes past the safe
+        // zone and clips real text (confirmed by testing) - so CLOSEUP_FIT_
+        // MARGIN below is the only safe lever for trimming bezel margin.
 
         const perspectiveCamera = camera as THREE.PerspectiveCamera
         const vFov = THREE.MathUtils.degToRad(perspectiveCamera.fov)

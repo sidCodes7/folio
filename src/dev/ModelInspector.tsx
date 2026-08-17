@@ -3,6 +3,7 @@ import { useThree, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { MODEL_URL } from '../webgl/loader'
 
 // Section 6a inventory (PLAN.md) - mesh names expected on the loaded model.
 const EXPECTED_MESH_NAMES = new Set([
@@ -63,7 +64,7 @@ export default function ModelInspector() {
     const group = new THREE.Group()
     scene.add(group)
 
-    loader.load('/models/apple_ii_computer.glb', (gltf) => {
+    loader.load(MODEL_URL, (gltf) => {
       const foundMeshNames = new Set<string>()
       const foundMaterialNames = new Set<string>()
       const foundGroupNames: string[] = []

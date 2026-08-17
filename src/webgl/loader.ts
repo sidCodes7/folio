@@ -2,6 +2,13 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Font, FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 
+// apple_ii_computer.glb is 114MB, over GitHub's 100MB blob limit, so it's
+// hosted on Cloudflare R2 instead of being tracked/bundled. (GitHub Release
+// assets were tried first but don't send Access-Control-Allow-Origin, which
+// a browser fetch/GLTFLoader needs for a cross-origin load.)
+export const MODEL_URL =
+  "https://pub-3c418a7dbdf7455a80e713dec7079e0a.r2.dev/apple_ii_computer.glb";
+
 // Section 6a (PLAN.md): retint each of the model's per-part PBR materials to
 // match the original's warm cream/orange bake palette (Option B). Colors were
 // sampled from the reference bake-quality-5.jpg texture atlas and the
@@ -126,7 +133,7 @@ function loadAssists(
 
   // Mesh
   const gltfLoader = new GLTFLoader(manager);
-  gltfLoader.load("/models/apple_ii_computer.glb", (gltf) => {
+  gltfLoader.load(MODEL_URL, (gltf) => {
     const screenMesh = gltf.scene.getObjectByName(SCREEN_MESH_NAME) as
       | THREE.Mesh
       | undefined;

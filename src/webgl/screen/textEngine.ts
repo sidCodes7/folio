@@ -6,6 +6,16 @@ import { Change } from "../../terminal";
 import { mergeBufferGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const textColor = "#f99021";
+// User feedback: the highlight box ("I'm Ed H"-style) blooms messier/dirtier
+// than the thin text strokes, since it's a large solid-fill rectangle - a
+// much bigger contiguous bright area feeding the same UnrealBloomPass
+// (renderEngine.ts, untouched here) produces a much larger accumulated glow
+// than a few glyph strokes at the same color. First cut (25% dimmer,
+// #bb6c19) wasn't enough - dimmed further to 45% of textColor's original
+// brightness (#f99021 -> #70410f) so this specific mesh contributes a lot
+// less peak luminance into that shared bloom pass, without touching the
+// bloom pass itself or the plain text's color/brightness.
+const highlightBoxColor = "#70410f";
 
 type FontInfo = {
   font: undefined | Font;
@@ -122,7 +132,7 @@ export default function ScreenTextEngine(
 
   const textBgMesh = new THREE.Mesh(
     new THREE.PlaneBufferGeometry(0, 0),
-    new THREE.MeshBasicMaterial({ color: textColor })
+    new THREE.MeshBasicMaterial({ color: highlightBoxColor })
   );
   rootGroup.add(textBgMesh);
 

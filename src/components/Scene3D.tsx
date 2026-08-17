@@ -10,6 +10,29 @@ import DeltaTime from '../DeltaTime'
 const BACKGROUND_COLOR = 0xf6d4b1
 const AMBIENT_LIGHT_INTENSITY = 0.55
 
+// Radial-gradient canvas texture for the contact-shadow decal (see the load
+// effect below): dark and fairly flat near the center (the crisp edge right
+// at the object's feet), then falling off to transparent - a stand-in for
+// the hard-near/soft-far falloff a uniform-softness shadow map can't produce
+// on its own.
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  gradient.addColorStop(0, 'rgba(0,0,0,0.6)')
+  gradient.addColorStop(0.5, 'rgba(0,0,0,0.5)')
+  gradient.addColorStop(0.78, 'rgba(0,0,0,0.2)')
+  gradient.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, size, size)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  return texture
+}
+
 // Ported verbatim from the original's webgl/index.ts.
 function valMap(x: number, from: [number, number], to: [number, number]) {
   const y = ((x - from[0]) / (from[1] - from[0])) * (to[1] - to[0]) + to[0]
@@ -40,26 +63,28 @@ const COMPUTER_GROUP_POSITION: [number, number, number] = [-0.06, 0, 0]
 const COMPUTER_GROUP_ROTATION_Y = Math.PI * 0.15
 const CAMERA_BASE_POSITION: [number, number, number] = [1.4, 1.1, 1.7]
 
-// User feedback: the model should stop shrinking (and start fading) earlier
-// in the scroll, and be bigger at that point than it currently ends up.
-// FAR_ZOOM_SCALE < 1 pulls the far/pulled-back camera position closer to
-// the model (bigger at the endpoint); ZOOM_SCROLL_RANGE compresses the
-// scroll distance the whole pull-back animation runs over so it completes
-// sooner instead of continuing all the way to scroll=1.
-const FAR_ZOOM_SCALE = 0.75
-const ZOOM_SCROLL_RANGE: [number, number] = [0, 0.6]
-// Shifted earlier to match, keeping the same ~0.15 gap after the zoom
-// settles and the same 0.5-wide fade duration as the original 1.25->1.75.
-const FADE_SCROLL_RANGE: [number, number] = [0.75, 1.25]
+// User feedback: reduce scroll sensitivity - the zoom used to complete over
+// a full [0,1] scroll (matching the reference's own domain), but should take
+// more scroll distance to finish. Widened to [0, 1.5] (1.5x slower) - the
+// valMap structure/interpolation logic is untouched, only this input domain
+// is stretched. FADE_SCROLL_RANGE is scaled by the same 1.5x factor so the
+// zoom-end -> fade-start gap and fade duration keep the same proportions
+// they had at the [0,1]/[1.25,1.75] baseline (0.25 gap, 0.5 duration, both
+// x1.5 here).
+const ZOOM_SCROLL_RANGE: [number, number] = [0, 1.5]
+const FADE_SCROLL_RANGE: [number, number] = [1.875, 2.625]
 
 // The pulled-back "whole computer" framing (Phase 4's baseline) is the
 // scroll=1 end state, not the start. Per the reference video/user
 // confirmation: right after boot the camera is cropped tight on just the
 // CRT screen (no computer body visible), and scrolling pulls back to
 // reveal the whole computer - the reverse of what Phase 7 originally had.
-const FAR_CAMERA_POSITION = new THREE.Vector3(...CAMERA_BASE_POSITION).multiplyScalar(
-  FAR_ZOOM_SCALE
-)
+// User feedback: the end state should be twice as close as the untuned
+// Phase-4 baseline (CAMERA_BASE_POSITION) - FAR_ZOOM_SCALE 0.5 halves the
+// camera's distance from FAR_LOOKAT_TARGET, doubling the model's on-screen
+// size at scroll=1.
+const FAR_ZOOM_SCALE = 0.5
+const FAR_CAMERA_POSITION = new THREE.Vector3(...CAMERA_BASE_POSITION).multiplyScalar(FAR_ZOOM_SCALE)
 const FAR_LOOKAT_TARGET = new THREE.Vector3(0, 0, 0)
 const CAMERA_DIRECTION = FAR_CAMERA_POSITION.clone().normalize()
 // Extra padding around the screen's bounding box in the scroll=0 close-up
@@ -97,12 +122,24 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
   const computerGroupRef = useRef<THREE.Group | null>(null)
   const monitorGroupRef = useRef<THREE.Object3D | null>(null)
   const screenRef = useRef<ReturnType<typeof Screen> | null>(null)
+  const directionalLightRef = useRef<THREE.DirectionalLight | null>(null)
 
   // Computed once when the model loads (Object_42's actual world-space
   // bounding box), then interpolated toward FAR_CAMERA_POSITION/
-  // FAR_LOOKAT_TARGET as scroll goes 0->1.
+  // farLookAtRef as scroll goes 0->1.
   const closeupCameraPositionRef = useRef<THREE.Vector3 | null>(null)
   const closeupLookAtRef = useRef<THREE.Vector3 | null>(null)
+  // scroll=1 lookAt target - X/Z pinned to FAR_LOOKAT_TARGET, Y set at load
+  // time to the model's actual bounding-box vertical center (see load
+  // effect). FAR_LOOKAT_TARGET's fixed (0,0,0) put the pivot at the model's
+  // *base*, not its vertical midpoint, which was invisible at 1x distance
+  // but meant the object grew asymmetrically upward out of frame once
+  // FAR_ZOOM_SCALE halved the distance (doubling the size while pivoting
+  // from the bottom, not centering on the object). Recomputing this from
+  // the real bounding box (like the closeup framing below already does for
+  // the screen) fixes it for any future distance/scale tuning too, not just
+  // this one.
+  const farLookAtRef = useRef<THREE.Vector3 | null>(null)
   // Reused scratch vectors so the per-frame camera lerp doesn't allocate.
   const scratchPositionRef = useRef(new THREE.Vector3())
   const scratchTargetRef = useRef(new THREE.Vector3())
@@ -126,6 +163,32 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
     // Matches the original's manual renderer setup (webgl/index.ts).
     gl.outputEncoding = THREE.sRGBEncoding
     gl.setPixelRatio(2)
+    // User feedback: PBR materials under pure ambient light (no directional
+    // light for the metalness/roughness response to react to) read as flat/
+    // muddy. Tone mapping alone doesn't fix that, but it makes the added
+    // directionalLight below (see JSX) read as more finished rather than
+    // harsh - same reasoning as the envMap addition in loader.ts.
+    gl.toneMapping = THREE.ACESFilmicToneMapping
+    // Reference-photo pass: nudged up slightly for a livelier/more contrasty
+    // overall feel, in step with the brighter plastic whites and richer
+    // amber/light-color retints (loader.ts / directionalLight below).
+    gl.toneMappingExposure = 1.15
+    // Reference (source-repo/webgl/index.ts) has no real-time shadow at all -
+    // its "shadow" is baked into bake_floor-quality-3.jpg alongside the rest
+    // of its flat MeshBasicMaterial bake. Our model uses real PBR materials
+    // (Section 6a Option B) instead of a shared bake, so there's no texture
+    // to bake a shadow into - a real-time shadow is the equivalent for this
+    // port. PCFSoftShadowMap for a soft edge rather than a hard-edged shadow,
+    // in keeping with the reference's soft baked-shadow look.
+    gl.shadowMap.enabled = true
+    // Reference-photo pass: PCFSoftShadowMap's blur was reading as an almost
+    // invisible haze under the object (the "floating" complaint) rather than
+    // a defined contact shadow. PCFShadowMap gives a crisper, more defined
+    // edge close to the object, matching the reference's moderately
+    // hard-edged shadow; the extra falloff/softening away from contact is
+    // provided by the shadowBlobMaterial gradient decal below, not by the
+    // shadow map's own filtering.
+    gl.shadowMap.type = THREE.PCFShadowMap
   }, [gl])
 
   useEffect(() => {
@@ -142,6 +205,89 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       (assists) => {
         computerGroup.add(assists.model)
         monitorGroupRef.current = assists.monitorGroup
+
+        // Box3.setFromObject -> expandByObject only calls
+        // object.updateWorldMatrix(false, false) on assists.model itself
+        // (three's src/math/Box3.js) - it does NOT walk up and refresh
+        // computerGroup's matrixWorld first. Since computerGroup's
+        // position/rotation are assigned synchronously at mount but
+        // matrixWorld is only recomputed when something calls
+        // updateMatrixWorld() (normally the render loop, once per frame),
+        // there's a real race: if this load callback resolves before any
+        // frame has ticked (fast/cached local asset load), the box below
+        // would be computed against computerGroup's stale (identity)
+        // transform - silently mis-rotating modelBox/modelCenter/groundSpan
+        // and, downstream, the shadow-catcher floor size and the shadow
+        // camera frustum fit to it, with no error and no visible shadow.
+        // Forcing the update here (rather than relying on the later
+        // computerGroup.updateMatrixWorld(true) below the screen framing
+        // code) makes this deterministic instead of frame-timing-dependent.
+        computerGroup.updateMatrixWorld(true)
+
+        // Reference's ShadowPlane is a mesh baked into bake_floor-quality-3.jpg
+        // (Section 6a #1 - this model has no equivalent mesh at all). Standing
+        // in for it with a real shadow-catcher plane sized off the model's own
+        // bounding box rather than a guessed constant, since this model's scale
+        // has no relationship to the original Commodore710's.
+        const modelBox = new THREE.Box3().setFromObject(assists.model)
+        const modelSize = modelBox.getSize(new THREE.Vector3())
+        const modelCenter = modelBox.getCenter(new THREE.Vector3())
+        const groundSpan = Math.max(modelSize.x, modelSize.z)
+
+        farLookAtRef.current = new THREE.Vector3(
+          FAR_LOOKAT_TARGET.x,
+          modelCenter.y,
+          FAR_LOOKAT_TARGET.z
+        )
+
+        const shadowFloor = new THREE.Mesh(
+          new THREE.PlaneGeometry(groundSpan * 4, groundSpan * 4),
+          new THREE.ShadowMaterial({ opacity: 0.5 })
+        )
+        shadowFloor.rotation.x = -Math.PI / 2
+        shadowFloor.position.y = modelBox.min.y
+        shadowFloor.receiveShadow = true
+        computerGroup.add(shadowFloor)
+
+        // Reference-photo pass: the dynamic shadow map alone (uniform
+        // softness everywhere) can't produce the reference's "hard right at
+        // the feet, softening as it spreads" look, and reads as too faint to
+        // ground the object on its own. This radial-gradient decal sits just
+        // above the shadow-catcher floor, directly under the model's
+        // footprint (monitor base + keyboard together, since they share one
+        // bounding box here), and fakes that contact-shadow falloff
+        // independent of the real light direction/shadow map.
+        const contactShadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(modelSize.x * 1.3, modelSize.z * 1.3),
+          new THREE.MeshBasicMaterial({
+            map: createContactShadowTexture(),
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+          })
+        )
+        contactShadow.rotation.x = -Math.PI / 2
+        contactShadow.position.set(modelCenter.x, modelBox.min.y + 0.002, modelCenter.z)
+        computerGroup.add(contactShadow)
+
+        // Fit the key light's shadow frustum to the model instead of an
+        // arbitrary guessed box - too loose wastes shadow-map resolution on
+        // empty space (soft/blurry shadow), too tight clips it.
+        const directionalLight = directionalLightRef.current
+        if (directionalLight) {
+          scene.add(directionalLight.target)
+          directionalLight.target.position.copy(modelCenter)
+          directionalLight.target.updateMatrixWorld()
+          const halfSpan = (groundSpan / 2) * 1.4
+          const shadowCamera = directionalLight.shadow.camera as THREE.OrthographicCamera
+          shadowCamera.left = -halfSpan
+          shadowCamera.right = halfSpan
+          shadowCamera.top = halfSpan
+          shadowCamera.bottom = -halfSpan
+          shadowCamera.near = 0.1
+          shadowCamera.far = directionalLight.position.distanceTo(modelCenter) + modelSize.y + groundSpan
+          shadowCamera.updateProjectionMatrix()
+        }
 
         // Screen() internally calls Terminal(screenTextEngine) - see
         // webgl/screen/index.ts. This also requires a #textarea input to
@@ -305,7 +451,7 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       )
       const target = scratchTargetRef.current.lerpVectors(
         closeupTarget,
-        FAR_LOOKAT_TARGET,
+        farLookAtRef.current ?? FAR_LOOKAT_TARGET,
         zoomFac
       )
 
@@ -341,6 +487,37 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
     <>
       <color attach="background" args={[BACKGROUND_COLOR]} />
       <ambientLight color={0xffffff} intensity={AMBIENT_LIGHT_INTENSITY} />
+      {/* User feedback: PBR materials under pure ambient light have no light
+          direction to shade against, so curved/angled surfaces read as flat
+          and muddy regardless of retint color. This gives real Lambertian
+          falloff (light/dark sides) without touching the ambient light's
+          own protected intensity above.
+          Reference (source-repo/webgl/index.ts) has no dynamic light at all
+          - its warm-amber feel comes entirely from the flat bake texture and
+          the 0xf6d4b1 background. Used as the color target here (a warm
+          amber-orange, not a neutral white key light) rather than pasted in
+          literally, since there's no reference intensity/position/shadow
+          config to copy - those are tuned against this model instead. Bias/
+          normalBias/mapSize sized for this model's ~1-2 unit scale (the
+          shadow camera frustum itself is fit to the model's bounding box
+          on load, below).
+          Reference-photo pass: repositioned to upper-left-of-camera (negative
+          x, positive z, high y - the previous [3.5, 5, 2.5] was actually
+          upper-right from the far-view camera's side of the model) and
+          deepened from 0xffc38a to a richer, slightly more saturated amber
+          so the single key light itself reads as "warm" per the reference,
+          without touching the protected ambient intensity. */}
+      <directionalLight
+        ref={directionalLightRef}
+        color={0xffb375}
+        intensity={0.95}
+        position={[-3.2, 5, 3.2]}
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-bias={-0.0007}
+        shadow-normalBias={0.02}
+      />
     </>
   )
 }

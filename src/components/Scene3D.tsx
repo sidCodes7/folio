@@ -67,12 +67,25 @@ const CAMERA_BASE_POSITION: [number, number, number] = [1.4, 1.1, 1.7]
 // a full [0,1] scroll (matching the reference's own domain), but should take
 // more scroll distance to finish. Widened to [0, 1.5] (1.5x slower) - the
 // valMap structure/interpolation logic is untouched, only this input domain
-// is stretched. FADE_SCROLL_RANGE is scaled by the same 1.5x factor so the
-// zoom-end -> fade-start gap and fade duration keep the same proportions
-// they had at the [0,1]/[1.25,1.75] baseline (0.25 gap, 0.5 duration, both
-// x1.5 here).
+// is stretched. FADE_SCROLL_START is pinned to this range's end (see below)
+// so the fade begins the instant the zoom finishes, with no gap.
 const ZOOM_SCROLL_RANGE: [number, number] = [0, 1.5]
-const FADE_SCROLL_RANGE: [number, number] = [1.875, 2.625]
+// User feedback: the model should start fading out the instant it stops
+// moving/zooming, not after an extra stretch of static scrolling. The zoom
+// animation (ZOOM_SCROLL_RANGE) finishes at scroll fraction 1.5, so the fade
+// now starts there too - no dead zone in between.
+const FADE_SCROLL_START = ZOOM_SCROLL_RANGE[1]
+// User feedback: the fade should end exactly when the user has scrolled all
+// the way past the About Me section (its bottom edge reaching the top of
+// the viewport), not just when the section first "arrives" (its top edge
+// reaching the top of the viewport, AboutMe.css's margin-top: 225vh / scroll
+// fraction 2.25). Unlike that arrival point, the section's bottom isn't a
+// fixed scroll fraction - it depends on the section's actual rendered
+// height, which depends on content and viewport width - so this is measured
+// from the live DOM (see recomputeFadeEnd in the listeners effect below)
+// rather than hardcoded. This fallback is only used for the handful of
+// frames before that first measurement lands.
+const FADE_SCROLL_END_FALLBACK = 2.25
 
 // The pulled-back "whole computer" framing (Phase 4's baseline) is the
 // scroll=1 end state, not the start. Per the reference video/user
@@ -154,6 +167,10 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
   )
   const mousedownRef = useRef<{ x: number; y: number } | null>(null)
   const computerParallaxRef = useRef({ x: 0, y: 0 })
+  // Scroll fraction where the model finishes fading to 0 opacity - the
+  // About Me section's bottom edge, measured live (see recomputeFadeEnd in
+  // the listeners effect below).
+  const fadeEndScrollRef = useRef(FADE_SCROLL_END_FALLBACK)
 
   useEffect(() => {
     // terminal/index.ts selects the canvas via
@@ -367,6 +384,32 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       scrollRef.current = window.scrollY / viewHeightRef.current
     }
 
+    // Measures the About Me section's bottom edge (document-space) and
+    // converts it to a scroll fraction, the same units as scrollRef/
+    // ZOOM_SCROLL_RANGE/etc. Re-run on resize (viewport width/height changes
+    // reflow the section - see AboutMe.css) and once after web fonts finish
+    // loading, since swapping in the real fonts can reflow paragraph line
+    // counts and change the section's height after the first measurement.
+    // Clamped to the page's actual max scroll position
+    // (scrollHeight - viewport height): since the About Me section is the
+    // last thing on the page, its bottom edge reaching the *top* of the
+    // viewport is one full viewport-height past what a browser will ever
+    // let you scroll to (the browser stops once the page's bottom reaches
+    // the viewport's bottom) - confirmed by testing, where the unclamped
+    // target left the model stuck at ~36% opacity even at max scroll. The
+    // clamp makes "the About Me section has reached its end position" mean
+    // "you've scrolled as far as the page allows", which is the reachable
+    // equivalent for a trailing section.
+    function recomputeFadeEnd() {
+      const aboutMeSection = document.querySelector('.about-me')
+      if (!aboutMeSection) return
+      const rect = aboutMeSection.getBoundingClientRect()
+      const sectionBottomDocumentY = rect.bottom + window.scrollY
+      const maxScrollY = document.documentElement.scrollHeight - viewHeightRef.current
+      const targetScrollY = Math.min(sectionBottomDocumentY, maxScrollY)
+      fadeEndScrollRef.current = targetScrollY / viewHeightRef.current
+    }
+
     function onResize() {
       viewHeightRef.current = document.documentElement.clientHeight
       portraitOffsetRef.current = valMap(
@@ -374,6 +417,7 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
         [0.8, 1.8],
         [0, 2.5]
       )
+      recomputeFadeEnd()
     }
 
     function onPointerMove(event: PointerEvent) {
@@ -404,6 +448,9 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
     gl.domElement.addEventListener('pointermove', onPointerMove, { passive: true })
     gl.domElement.addEventListener('pointerdown', onPointerDown, { passive: true })
     document.addEventListener('pointerup', onPointerUp, { passive: true })
+
+    recomputeFadeEnd()
+    document.fonts?.ready.then(recomputeFadeEnd)
 
     return () => {
       window.removeEventListener('scroll', onScroll)
@@ -464,7 +511,11 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
       camera.lookAt(target)
     }
 
-    gl.domElement.style.opacity = `${valMap(scroll, FADE_SCROLL_RANGE, [1, 0])}`
+    gl.domElement.style.opacity = `${valMap(
+      scroll,
+      [FADE_SCROLL_START, fadeEndScrollRef.current],
+      [1, 0]
+    )}`
 
     // Substitute for the original's crtMesh.morphTargetInfluences[0] tilt
     // (no morph target exists on this model - Section 6a #2 / Section 10).

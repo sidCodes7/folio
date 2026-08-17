@@ -1,0 +1,180 @@
+@font-face {
+  font-family: public-pixel;
+  src: url('/fonts/public-pixel.woff');
+}
+@font-face {
+  font-family: chill;
+  src: url('/fonts/chill.woff');
+}
+
+/* Structural model (about_me_plan.md section 4.0): the model/canvas is a
+   `position: fixed` background layer (index.css `.webgl`, z-index 1) that
+   never moves with scroll. This section is the covering curtain - normal
+   document flow plus a large margin-top gives it the scroll room to rise
+   up from the bottom of the viewport and physically cover that fixed
+   layer as the page scrolls, the same "pin the background, scroll a panel
+   over it" effect a GSAP ScrollTrigger pin: true setup would produce, but
+   via plain CSS/scroll instead (no scroll-jacking, no extra dependency -
+   this is also exactly how the reference site's own Hero/About transition
+   works: source-repo/src/main.css `main { margin-top: 200vh }` over a
+   fixed `.webgl` canvas, no animation library involved).
+   Per user request, background-color is transparent rather than an opaque
+   match for the canvas's background - the fixed 3D canvas underneath is
+   free to show through this section (and any gaps in its content) for as
+   long as the model is still fading out.
+   margin-top 225vh means "fully arrived" (top edge at top of viewport) at
+   scroll fraction 2.25; entry - the top edge first touching the viewport's
+   bottom edge, i.e. where the curtain starts becoming visible - always
+   starts exactly one viewport-height of scroll earlier, fraction 1.25 (that
+   1.0 gap between entry and arrival is fixed - it's the same physical top
+   edge crossing the same one-viewport vertical distance, regardless of the
+   margin-top value chosen).
+   The curtain deliberately LEADS the model's fade rather than starting
+   with it: Scene3D.tsx's FADE_SCROLL_RANGE stays at [2, 2.25] (fade start
+   pinned at fraction 2, per requirement that the model stay fully opaque
+   until then), while this curtain starts rising 0.75 of a viewport height
+   earlier, at 1.25 - so from [1.25, 2) the curtain is visibly climbing up
+   over the still-fully-opaque model, and only from [2, 2.25] does the model
+   actually fade, ending together with the curtain's arrival at 2.25. (An
+   earlier version pushed lead-in further, to 0.9/margin-top 210vh, but that
+   shrank the fade to a too-abrupt 0.1 duration - reverted per user feedback
+   back to this 0.75/0.25 split. Before any lead-in existed there was a
+   [2, 3] version where both started together; before that, an even earlier
+   version ended the fade at 2.4, well short of the curtain's arrival, which
+   left a dead scroll stretch with neither the model nor the curtain's
+   content visible - ending together with the curtain's arrival here
+   preserves that fix.)
+   min-height: 100vh + the flex centering below make the section's content
+   (divider, row, divider) land vertically centered in the viewport once
+   the curtain finishes rising (top edge at fraction 2.25), instead of being
+   top-anchored right under the entering top edge - which read as sitting
+   low, with dead space above and the row/second divider pushed below the
+   fold. This way "fully arrived" and "content centered on screen" are the
+   same moment, no extra scroll needed to see the rest of the section.
+   The row's own vertical padding (`.about-me__row`) narrows the empty
+   space this centering leaves above the first divider and below the second
+   one - taller content means less leftover space on each side of center.
+   Most of that height now comes from the content itself (bigger photo
+   frame, bigger body text, the meta row below the paragraphs, per the
+   design reference) rather than from padding alone, so the padding value
+   below is deliberately smaller than an earlier version that leaned on
+   padding as the only lever. It's a size estimate either way, not an
+   exact-zero guarantee, since the actual gap still depends on viewport
+   height. */
+.about-me {
+  --color: #525252;
+  position: relative;
+  z-index: 2;
+  margin-top: 225vh;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background-color: transparent;
+  color: var(--color);
+  font-family: 'chill', sans-serif;
+  font-size: 18px;
+}
+
+.about-me__divider {
+  border: none;
+  border-top: dashed 2px var(--color);
+  margin: 0;
+}
+
+.about-me__row {
+  display: flex;
+  align-items: stretch;
+  gap: 48px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 80px 32px;
+}
+
+/* Stretched to the row's full height (set by the text column's content)
+   instead of a fixed aspect-ratio - a fixed ratio was leaving the frame
+   visibly shorter than the text column next to it, reading as "small".
+   Stretching makes the frame track whatever height the copy needs. */
+.about-me__photo {
+  flex: 0 0 45%;
+  border: solid 8px var(--color);
+  border-radius: 20px;
+  background-color: transparent;
+  overflow: hidden;
+}
+
+.about-me__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.about-me__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Design reference's body text reads noticeably larger than the
+     wireframe's 18px base - bumped here rather than on `.about-me` so the
+     "Hi there" chip (sized in em off that base) grows in proportion too. */
+  font-size: 22px;
+}
+
+.about-me__heading {
+  display: inline-block;
+  color: #f6d4b1;
+  background-color: var(--color);
+  font-family: 'public-pixel', monospace;
+  font-size: 2em;
+  padding: 16px;
+  padding-top: 4px;
+  padding-bottom: 8px;
+  margin: 0 0 0.5em 0;
+}
+
+.about-me__content p {
+  line-height: 1.5;
+  margin: 0 0 1em 0;
+}
+
+.about-me__content p:last-child {
+  margin-bottom: 0;
+}
+
+/* Static icon + label pairs below the paragraphs, per the design
+   reference - not links, just info tags (e.g. location, education). */
+.about-me__meta {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-top: 1.5em;
+}
+
+.about-me__meta-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+}
+
+.about-me__meta-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .about-me__row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 48px 24px;
+    gap: 32px;
+  }
+
+  .about-me__photo {
+    flex-basis: auto;
+    width: 100%;
+    /* Stretch only sizes width in column flow, not height - restore a
+       ratio here so the placeholder still has visible height on mobile. */
+    aspect-ratio: 4 / 3;
+  }
+}

@@ -26,3 +26,7 @@ dist-ssr
 
 # Reference materials (source repo clone, video, screenshots) - not part of the shipped app
 reference/
+
+# Model asset exceeds GitHub's 100MB blob limit - hosted as a GitHub Release
+# asset instead and fetched at runtime (see src/webgl/loader.ts)
+public/models/apple_ii_computer.glb

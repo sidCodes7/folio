@@ -14,6 +14,7 @@ type LoadingScreenProps = {
   itemsTotal: number
   currentUrl: string
   loaded: boolean
+  onHidden?: () => void
 }
 
 export default function LoadingScreen({
@@ -21,6 +22,7 @@ export default function LoadingScreen({
   itemsTotal,
   currentUrl,
   loaded,
+  onHidden,
 }: LoadingScreenProps) {
   const [phase, setPhase] = useState<Phase>('loading')
 
@@ -29,13 +31,16 @@ export default function LoadingScreen({
 
     setPhase('nearlyThere')
     const fadeTimer = setTimeout(() => setPhase('fading'), NEARLY_THERE_TO_FADE_MS)
-    const hideTimer = setTimeout(() => setPhase('hidden'), FADE_TO_HIDDEN_MS)
+    const hideTimer = setTimeout(() => {
+      setPhase('hidden')
+      onHidden?.()
+    }, FADE_TO_HIDDEN_MS)
 
     return () => {
       clearTimeout(fadeTimer)
       clearTimeout(hideTimer)
     }
-  }, [loaded])
+  }, [loaded, onHidden])
 
   if (phase === 'hidden') return null
 

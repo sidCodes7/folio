@@ -128,9 +128,10 @@ const MONITOR_TILT_ANGLE = 0
 type SceneContentsProps = {
   onProgress?: (itemsLoaded: number, itemsTotal: number, url: string) => void
   onLoaded?: (assists: Assists) => void
+  bootComplete: boolean
 }
 
-function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
+function SceneContents({ onProgress, onLoaded, bootComplete }: SceneContentsProps) {
   const { scene, gl, camera } = useThree()
   const computerGroupRef = useRef<THREE.Group | null>(null)
   const monitorGroupRef = useRef<THREE.Object3D | null>(null)
@@ -461,6 +462,19 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
     }
   }, [gl])
 
+  // Boot completion is the explicit sync point for scroll/camera baseline
+  // state - not a click. Without this, scrollRef/viewHeightRef only ever
+  // get set lazily by the next native 'scroll'/'resize' event, so the
+  // user's first post-boot scroll would be the first time this state gets
+  // validated against reality (e.g. against whatever App's scroll lock
+  // left window.scrollY at). Re-reading both here, synchronously at the
+  // moment scrolling becomes possible again, closes that gap.
+  useEffect(() => {
+    if (!bootComplete) return
+    viewHeightRef.current = document.documentElement.clientHeight
+    scrollRef.current = window.scrollY / viewHeightRef.current
+  }, [bootComplete])
+
   useFrame((state) => {
     const deltaTime = DeltaTime()
     const elapsedTime = state.clock.getElapsedTime()
@@ -575,7 +589,7 @@ function SceneContents({ onProgress, onLoaded }: SceneContentsProps) {
 
 type Scene3DProps = SceneContentsProps
 
-export default function Scene3D({ onProgress, onLoaded }: Scene3DProps) {
+export default function Scene3D({ onProgress, onLoaded, bootComplete }: Scene3DProps) {
   return (
     <div style={{ width: '100vw', height: '100vh' }}>
       {/* r3f's `className` prop lands on the wrapping div, not the <canvas>
@@ -585,7 +599,7 @@ export default function Scene3D({ onProgress, onLoaded }: Scene3DProps) {
       <Canvas
         camera={{ position: CAMERA_BASE_POSITION, fov: 50, near: 0.1, far: 100 }}
       >
-        <SceneContents onProgress={onProgress} onLoaded={onLoaded} />
+        <SceneContents onProgress={onProgress} onLoaded={onLoaded} bootComplete={bootComplete} />
       </Canvas>
     </div>
   )

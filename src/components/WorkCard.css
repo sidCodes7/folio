@@ -1,0 +1,66 @@
+.work-card {
+  position: relative;
+  background-color: #525252;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transform: scale(1);
+  transition: transform 0.25s ease;
+  will-change: transform;
+}
+
+.work-card:hover {
+  transform: scale(1.08);
+  z-index: 5;
+}
+
+.work-card__image {
+  background-color: #f6d4b1;
+  border-radius: 10px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+}
+
+.work-card__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.work-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f6d4b1;
+  font-family: 'chill', sans-serif;
+  min-height: 24px;
+}
+
+.work-card__links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.work-card__icon-link {
+  color: #f6d4b1;
+  display: flex;
+}
+
+.work-card__icon {
+  width: 20px;
+  height: 20px;
+}
+
+.work-card__more {
+  font-size: 0.9em;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.work-card:hover .work-card__more {
+  opacity: 1;
+}

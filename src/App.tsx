@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Scene3D from './components/Scene3D'
 import LoadingScreen from './components/LoadingScreen'
 import AboutMe from './components/AboutMe'
+import WorkSection from './components/WorkSection'
 
 function App() {
   const [itemsLoaded, setItemsLoaded] = useState(0)
@@ -77,6 +78,7 @@ function App() {
           an <input>, not a <textarea>, despite the id/casts. */}
       <input type="text" id="textarea" readOnly />
       <AboutMe />
+      <WorkSection />
     </>
   )
 }

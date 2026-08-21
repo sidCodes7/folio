@@ -13,6 +13,17 @@ const TAB_LABELS: Record<WorkTab, string> = {
 
 const TAB_ORDER: WorkTab[] = ['experience', 'projects']
 
+// Fade-in-and-rise-up reveal, triggered once when each element first enters
+// the viewport (not scroll-progress-linked - unlike the About Me/model
+// curtain, a reversible fade here would flicker in/out as the user scrolls
+// a multi-card grid up and down, which reads as janky rather than
+// intentional). Tabs animate as a single group (they're one control, not a
+// list).
+const revealVariants = {
+  hidden: { opacity: 0, y: 24 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' as const } },
+}
+
 export default function WorkSection() {
   const [activeTab, setActiveTab] = useState<WorkTab>('experience')
   const items = activeTab === 'experience' ? experienceItems : projectItems
@@ -24,7 +35,15 @@ export default function WorkSection() {
       </div>
 
       <div className="work-section__tabs-wrap">
-        <div className="work-section__tabs" role="tablist" aria-label="Work category">
+        <motion.div
+          className="work-section__tabs"
+          role="tablist"
+          aria-label="Work category"
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.4 }}
+          variants={revealVariants}
+        >
           {TAB_ORDER.map((tab) => {
             const isActive = activeTab === tab
             return (
@@ -49,15 +68,15 @@ export default function WorkSection() {
               </button>
             )
           })}
-        </div>
+        </motion.div>
       </div>
 
       <hr className="work-section__divider" />
 
       <div className="work-section__grid-wrap">
         <div className="work-section__grid" role="tabpanel">
-          {items.map((item) => (
-            <WorkCard key={item.id} item={item} />
+          {items.map((item, index) => (
+            <WorkCard key={item.id} item={item} index={index} />
           ))}
         </div>
       </div>

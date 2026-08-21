@@ -44,4 +44,10 @@ export const projectItems: WorkItem[] = [
     githubUrl: '#',
     liveUrl: '#',
   },
+  {
+    id: 'proj-4',
+    title: 'Placeholder Project 4',
+    githubUrl: '#',
+    liveUrl: '#',
+  },
 ]

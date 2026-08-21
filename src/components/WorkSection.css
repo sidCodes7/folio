@@ -11,6 +11,9 @@
   --color: #525252;
   position: relative;
   z-index: 2;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   color: var(--color);
   font-family: 'chill', sans-serif;
   padding-top: 80px;
@@ -23,6 +26,7 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 32px;
+  width: 100%;
 }
 
 .work-section__heading-wrap {

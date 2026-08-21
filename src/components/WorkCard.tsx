@@ -1,9 +1,22 @@
+import { motion } from 'framer-motion'
 import './WorkCard.css'
 import type { WorkItem } from './workData'
 
 type WorkCardProps = {
   item: WorkItem
+  index: number
 }
+
+// Each card triggers its own whileInView independently (rather than relying
+// on variant propagation from a shared parent) - the grid's children get
+// unmounted/remounted wholesale on every tab switch (Experience <-> Projects
+// use different item arrays/keys), and a parent-driven "animate" only
+// re-fires when the parent's OWN state changes, not when new children
+// happen to mount under an unchanged parent. Relying on the parent left
+// every freshly-mounted card stuck at its hidden/opacity:0 state after the
+// first tab switch. The stagger is done manually via a per-index delay
+// instead of staggerChildren for the same reason.
+const STAGGER_SECONDS = 0.08
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -37,9 +50,19 @@ function LiveLinkIcon({ className }: { className?: string }) {
   )
 }
 
-export default function WorkCard({ item }: WorkCardProps) {
+export default function WorkCard({ item, index }: WorkCardProps) {
   return (
-    <article className="work-card">
+    <motion.article
+      className="work-card"
+      initial={{ opacity: 0, y: 28 }}
+      whileInView={{
+        opacity: 1,
+        y: 0,
+        transition: { duration: 0.4, ease: 'easeOut', delay: index * STAGGER_SECONDS },
+      }}
+      viewport={{ once: true, amount: 0.3 }}
+      whileHover={{ scale: 1.08, zIndex: 5, transition: { duration: 0.25, ease: 'easeOut' } }}
+    >
       <div className="work-card__image">
         {item.image && <img src={item.image} alt={item.title} />}
       </div>
@@ -70,6 +93,6 @@ export default function WorkCard({ item }: WorkCardProps) {
           more…
         </span>
       </div>
-    </article>
+    </motion.article>
   )
 }

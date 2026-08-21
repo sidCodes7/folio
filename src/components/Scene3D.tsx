@@ -391,24 +391,29 @@ function SceneContents({ onProgress, onLoaded, bootComplete }: SceneContentsProp
     // reflow the section - see AboutMe.css) and once after web fonts finish
     // loading, since swapping in the real fonts can reflow paragraph line
     // counts and change the section's height after the first measurement.
-    // Clamped to the page's actual max scroll position
-    // (scrollHeight - viewport height): since the About Me section is the
-    // last thing on the page, its bottom edge reaching the *top* of the
-    // viewport is one full viewport-height past what a browser will ever
-    // let you scroll to (the browser stops once the page's bottom reaches
-    // the viewport's bottom) - confirmed by testing, where the unclamped
-    // target left the model stuck at ~36% opacity even at max scroll. The
-    // clamp makes "the About Me section has reached its end position" mean
-    // "you've scrolled as far as the page allows", which is the reachable
-    // equivalent for a trailing section.
+    // Deliberately NOT clamped to the page's total scroll height/length:
+    // the fade must finish exactly when About Me's bottom edge reaches the
+    // viewport top, regardless of what sections exist below it (Work,
+    // etc.) or how tall the page is overall. An earlier version clamped
+    // this to (scrollHeight - viewport height) back when About Me was the
+    // last section on the page, to keep the target reachable - but that
+    // silently retargeted the fade-end to "whatever section is now last"
+    // once Work was added below About Me, which is exactly the bug this
+    // replaced. If a future trailing section ever becomes too short to
+    // scroll this far, opacity will stall above 0 at max scroll - an
+    // accepted tradeoff for keeping this anchored to About Me only.
     function recomputeFadeEnd() {
       const aboutMeSection = document.querySelector('.about-me')
       if (!aboutMeSection) return
       const rect = aboutMeSection.getBoundingClientRect()
       const sectionBottomDocumentY = rect.bottom + window.scrollY
-      const maxScrollY = document.documentElement.scrollHeight - viewHeightRef.current
-      const targetScrollY = Math.min(sectionBottomDocumentY, maxScrollY)
-      fadeEndScrollRef.current = targetScrollY / viewHeightRef.current
+      // -viewHeightRef.current: the fade must finish once the section's
+      // bottom edge reaches the viewport's *bottom* (the section is fully
+      // visible on screen), not the viewport's *top* (which would mean the
+      // entire section has scrolled past and off-screen - a full
+      // viewport-height too late).
+      fadeEndScrollRef.current =
+        (sectionBottomDocumentY - viewHeightRef.current) / viewHeightRef.current
     }
 
     function onResize() {

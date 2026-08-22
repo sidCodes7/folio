@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import './WorkSection.css'
 import WorkCard from './WorkCard'
-import { experienceItems, projectItems } from './workData'
+import WorkDetail, { type SplashOrigin } from './WorkDetail'
+import { experienceItems, projectItems, type WorkItem } from './workData'
 
 type WorkTab = 'experience' | 'projects'
 
@@ -26,7 +27,27 @@ const revealVariants = {
 
 export default function WorkSection() {
   const [activeTab, setActiveTab] = useState<WorkTab>('experience')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [splashOrigin, setSplashOrigin] = useState<SplashOrigin | null>(null)
   const items = activeTab === 'experience' ? experienceItems : projectItems
+  const selectedItem = [...experienceItems, ...projectItems].find((item) => item.id === selectedId) as
+    | WorkItem
+    | undefined
+
+  const handleOpen = (item: WorkItem, rect: DOMRect) => {
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    const farthestX = Math.max(x, window.innerWidth - x)
+    const farthestY = Math.max(y, window.innerHeight - y)
+    const diameter = Math.sqrt(farthestX ** 2 + farthestY ** 2) * 2
+    setSplashOrigin({ x, y, diameter })
+    setSelectedId(item.id)
+  }
+
+  const handleClose = () => {
+    setSelectedId(null)
+    setSplashOrigin(null)
+  }
 
   return (
     <section className="work-section">
@@ -76,10 +97,22 @@ export default function WorkSection() {
       <div className="work-section__grid-wrap">
         <div className="work-section__grid" role="tabpanel">
           {items.map((item, index) => (
-            <WorkCard key={item.id} item={item} index={index} />
+            <WorkCard
+              key={item.id}
+              item={item}
+              index={index}
+              isOpen={item.id === selectedId}
+              onOpen={handleOpen}
+            />
           ))}
         </div>
       </div>
+
+      <AnimatePresence>
+        {selectedItem && splashOrigin && (
+          <WorkDetail key={selectedItem.id} item={selectedItem} origin={splashOrigin} onClose={handleClose} />
+        )}
+      </AnimatePresence>
     </section>
   )
 }

@@ -42,7 +42,7 @@ export default function WorkCard({ item, index, isOpen, onOpen }: WorkCardProps)
         transition: { duration: 0.4, ease: 'easeOut', delay: index * STAGGER_SECONDS },
       }}
       viewport={{ once: true, amount: 0.3 }}
-      whileHover={{ scale: 1.08, zIndex: 5, transition: { duration: 0.25, ease: 'easeOut' } }}
+      whileHover={{ scale: 1.1, zIndex: 5, transition: { duration: 0.25, ease: 'easeOut' } }}
     >
       <motion.div
         className="work-card__image"

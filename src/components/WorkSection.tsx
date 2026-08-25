@@ -50,7 +50,7 @@ export default function WorkSection() {
   }
 
   return (
-    <section className="work-section">
+    <section id="work" className="work-section">
       <div className="work-section__heading-wrap">
         <h2 className="work-section__heading">Work</h2>
       </div>

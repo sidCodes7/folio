@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Scene3D from './components/Scene3D'
 import LoadingScreen from './components/LoadingScreen'
+import Header from './components/Header'
 import AboutMe from './components/AboutMe'
 import WorkSection from './components/WorkSection'
 
@@ -77,6 +78,7 @@ function App() {
           terminal (see terminal/index.ts). Matches the original's element -
           an <input>, not a <textarea>, despite the id/casts. */}
       <input type="text" id="textarea" readOnly />
+      <Header />
       <AboutMe />
       <WorkSection />
     </>

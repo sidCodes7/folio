@@ -1,0 +1,180 @@
+@font-face {
+  font-family: public-pixel;
+  src: url('/fonts/public-pixel.woff');
+}
+
+/* Fixed row of buttons (hamburger + social strip). Hidden entirely at
+   scroll=0 / during boot; Header.tsx fades it in imperatively (opacity +
+   pointer-events set directly via ref, not React state) once the user has
+   scrolled some amount into the zoom-out - see the scroll listener there
+   for why this isn't React state (mirrors Scene3D's own ref-based scroll
+   handling, which deliberately avoids re-rendering on every scroll tick). */
+.header {
+  --color: #525252;
+  --peach: #f6d4b1;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 120;
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.header__button-row {
+  display: flex;
+  pointer-events: auto;
+  transition: transform 0.7s;
+}
+
+/* Shift applied to the button row specifically, not `.header` itself - a
+   `transform` on `.header` would make it a containing block for its
+   `.header__overlay` fixed-position child (per the CSS spec: any ancestor
+   with a non-none transform contains fixed descendants instead of the
+   viewport), collapsing the overlay down to the header's own content
+   height instead of covering the full screen. Ported from the source's
+   `.active .menu-btn { translate: 28px; }`, which has the same scoping. */
+@media (min-width: 540px) {
+  .header.active .header__button-row {
+    transform: translateX(28px);
+  }
+}
+
+/* Ported from reference/source-repo/src/main.css `.btn` + nav.css's
+   `nav .btn` padding override. The border is *always* present (not a
+   hover-only addition) - at rest it's peach-on-peach against the page
+   background and invisible; on hover the button's own scale(1.1) + z-index
+   pop lifts that same border above its neighbors, which is what makes it
+   read as "a border appears on hover". Between two flush buttons, the two
+   1px peach borders colliding are what create the visible seam between
+   icon segments - not a margin/gap. */
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  background-color: var(--color);
+  color: var(--peach);
+  border: solid 1px var(--peach);
+  box-shadow: 6px 6px 0px rgba(82, 82, 82, 0.25);
+  cursor: pointer;
+  transition: all 0.3s;
+  text-decoration: none;
+}
+
+.icon-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 8px 8px 6px rgba(82, 82, 82, 0.25);
+  z-index: 2;
+}
+
+.icon-btn:active {
+  transform: scale(0.95);
+  box-shadow: 4px 4px 0px rgba(82, 82, 82, 0.4);
+}
+
+.header__toggle {
+  padding: 8px 24px;
+  margin-right: 16px;
+}
+
+.header__socials {
+  display: flex;
+}
+
+/* Row inverts to a peach bg / dark icon "active" look while the menu is
+   open - ALL buttons in the row, not just the hamburger. Confirmed against
+   the source's `.active .btn` rule, which has no :first-child restriction;
+   an earlier read of the video guessed only the hamburger flips, but the
+   CSS selector says otherwise. */
+.header.active .icon-btn {
+  background-color: var(--peach);
+  color: var(--color);
+  border-color: var(--color);
+  box-shadow: 6px 6px 0px rgba(246, 212, 177, 0.7);
+}
+
+.header.active .icon-btn:hover {
+  box-shadow: 8px 8px 6px rgba(246, 212, 177, 0.5);
+}
+
+.header.active .icon-btn:active {
+  box-shadow: 4px 4px 0px rgba(246, 212, 177, 0.7);
+}
+
+/* Overlay wipe: a box squeezed to nothing just off the left edge
+   (left:-100px, right:100% -> computed width ~100px, entirely off-screen)
+   that transitions to left:0/right:0 (full viewport width) on open. The
+   `right` edge sweeping from 100% down to 0 is what reads as a left-to-right
+   wipe, even though structurally it's just a box growing into place - no
+   clip-path involved, matching the source implementation. */
+.header__overlay {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: -100px;
+  right: 100%;
+  z-index: -1;
+  background-color: var(--color);
+  transition: all 0.7s;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 70px;
+  padding-left: 20px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.header.active .header__overlay {
+  left: 0;
+  right: 0;
+  opacity: 1;
+}
+
+@media (min-width: 540px) {
+  .header__overlay {
+    padding-left: 50px;
+  }
+}
+
+.header__nav-link {
+  position: relative;
+  display: inline-block;
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: 'public-pixel', monospace;
+  font-size: 2em;
+  color: var(--peach);
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Full-width underline: oversized left/right offsets rather than exact
+   viewport math, relying on .header__overlay's own overflow:hidden to clip
+   it to the actual visible width - avoids fighting the container's
+   responsive padding-left with a calc(). Not present in the source repo's
+   CSS (verified - .menu-body a has no such rule); added here as a small,
+   low-risk enhancement matching the video's hover detail. */
+.header__nav-link::after {
+  content: '';
+  position: absolute;
+  left: -9999px;
+  right: -9999px;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--peach);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.header__nav-link:hover::after {
+  opacity: 1;
+}

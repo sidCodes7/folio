@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './Header.css'
-import { HamburgerIcon, LinkedInIcon, BlueskyIcon, GithubIcon } from './HeaderIcons'
+import { HamburgerIcon, LinkedInIcon, GithubIcon } from './HeaderIcons'
 
 // TODO: replace with real profile URLs once available.
 const LINKEDIN_URL = '#'
-const BLUESKY_URL = '#'
 const GITHUB_URL = '#'
 
 // Scroll fraction (window.scrollY / viewport height - the same normalized
@@ -89,15 +88,6 @@ export default function Header() {
             aria-label="LinkedIn"
           >
             <LinkedInIcon />
-          </a>
-          <a
-            className="icon-btn"
-            href={BLUESKY_URL}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Bluesky"
-          >
-            <BlueskyIcon />
           </a>
           <a
             className="icon-btn"

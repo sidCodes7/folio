@@ -12,10 +12,6 @@
 }
 
 .work-detail__back {
-  position: fixed;
-  top: 24px;
-  left: 24px;
-  z-index: 110;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -26,7 +22,8 @@
   font-family: 'chill', sans-serif;
   font-size: 1.05em;
   font-weight: bold;
-  padding: 8px;
+  padding: 0;
+  margin-bottom: 20px;
 }
 
 .work-detail__back-icon {
@@ -44,7 +41,7 @@
 .work-detail__inner {
   max-width: 500px;
   margin: 0 auto;
-  padding: 96px 32px 64px;
+  padding: 48px 32px 64px;
   color: var(--surface);
   font-family: 'chill', sans-serif;
 }
@@ -117,6 +114,6 @@
 
 @media (max-width: 768px) {
   .work-detail__inner {
-    padding: 88px 24px 48px;
+    padding: 40px 24px 48px;
   }
 }

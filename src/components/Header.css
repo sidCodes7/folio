@@ -178,3 +178,12 @@
 .header__nav-link:hover::after {
   opacity: 1;
 }
+
+/* Hide the entire header (hamburger + socials + any open overlay) while a
+   work-detail view is active. !important overrides the inline opacity/
+   pointer-events the scroll handler sets imperatively via ref. The class
+   is added/removed by WorkDetail's useEffect so restoration is automatic. */
+html.work-detail-open .header {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

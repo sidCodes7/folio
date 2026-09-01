@@ -38,9 +38,15 @@ export default function WorkDetail({ item, origin, onClose }: WorkDetailProps) {
     // Reuses the same scroll-lock pattern App.tsx uses for the boot
     // sequence - `html` is the real scrolling element here, not `body`.
     document.documentElement.style.overflow = 'hidden'
+    // Hide the header (hamburger + socials) while detail is open - the CSS
+    // rule keyed on this class uses !important to override the JS inline
+    // opacity the scroll handler sets. Removed on cleanup so the header
+    // restores to whatever opacity the scroll position dictates.
+    document.documentElement.classList.add('work-detail-open')
     const settleTimer = setTimeout(() => setContentVisible(true), OPEN_SETTLE_MS)
     return () => {
       document.documentElement.style.overflow = ''
+      document.documentElement.classList.remove('work-detail-open')
       clearTimeout(settleTimer)
     }
   }, [])
@@ -67,13 +73,13 @@ export default function WorkDetail({ item, origin, onClose }: WorkDetailProps) {
         exit={{ scale: 0, transition: { duration: SPLASH_DURATION, ease: 'easeInOut' } }}
       />
 
-      <button type="button" className="work-detail__back" onClick={handleClose}>
-        <BackArrowIcon className="work-detail__back-icon" />
-        Back
-      </button>
-
       <div className="work-detail__scroll">
         <div className="work-detail__inner">
+          <button type="button" className="work-detail__back" onClick={handleClose}>
+            <BackArrowIcon className="work-detail__back-icon" />
+            Back
+          </button>
+
           <motion.div
             className="work-detail__image"
             layoutId={`work-image-${item.id}`}
